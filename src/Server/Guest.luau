@@ -2,7 +2,8 @@
 -- One guest, written as a class (a table plus a metatable, the Luau idiom for OOP).
 -- Each guest runs its own coroutine through a small state machine:
 --   Arriving -> Waiting -> (Served | Angry) -> Gone
--- Served: a player held the prompt at the guest's station in time.
+-- While Waiting, the guest holds an order (see Orders.luau).
+-- Served: a player handed over what the order wants, in time.
 -- Angry:  patience ran out, or dawn came first.
 
 local PathfindingService = game:GetService("PathfindingService")
@@ -12,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Collisions = require(script.Parent.Collisions)
 local Economy = require(script.Parent.Economy)
+local Orders = require(script.Parent.Orders)
 local Stations = require(script.Parent.Stations)
 
 export type GuestState = "Arriving" | "Waiting" | "Served" | "Angry" | "Gone"
@@ -100,6 +102,7 @@ function Guest.new(id: number, spawnPoint: Vector3, queuePoint: Vector3, parent:
 	self.queuePoint = queuePoint
 	self.station = nil :: Stations.Station?
 	self.servedBy = nil :: Player?
+	self.order = nil :: Orders.Order?
 	self.deadline = 0
 	self.callbacks = callbacks
 
@@ -211,6 +214,9 @@ function Guest._run(self: any)
 		self.callbacks.onAngry(self)
 	else
 		self.state = "Waiting"
+		-- The order exists from now until the guest is served or gives up
+		self.order = Orders.assign(self)
+		self.label.Text = ("%s: %s"):format(self.name, self.order.request.name)
 	end
 
 	while self.alive and self.state == "Waiting" do
@@ -234,7 +240,8 @@ function Guest._run(self: any)
 						task.wait(1)
 					end
 					if arrived and self.alive and self.state == "Waiting" then
-						Stations.setReady(station, self.name)
+						local request = self.order.request
+						Stations.setReady(station, ("%s wants %s"):format(self.name, request.name), request.deliverText)
 					elseif self.alive and self.state == "Waiting" then
 						warn(("[Guest] %s never reached %s; waiting at %s with no prompt"):format(
 							self.name, station.part.Name, tostring(self.root.Position)))
@@ -253,6 +260,8 @@ function Guest._run(self: any)
 		end
 		task.wait(0.25)
 	end
+
+	Orders.clear(self) -- served or not, the order is over
 
 	-- Let any in-progress walk notice the state change and stop before we move again
 	while self.walking do
@@ -279,9 +288,13 @@ function Guest._run(self: any)
 	self:destroy()
 end
 
--- Called from the station's ProximityPrompt on the server. Validates before paying.
+-- Called from the station's ProximityPrompt on the server. Validates before paying:
+-- the player must be carrying what this guest's order wants.
 function Guest.serve(self: any, player: Player): boolean
 	if self.state ~= "Waiting" or not self.station or self.dismissed then
+		return false
+	end
+	if not Orders.tryDeliver(self, player) then
 		return false
 	end
 	self.state = "Served"
@@ -303,6 +316,7 @@ function Guest.destroy(self: any)
 	end
 	self.alive = false
 	self.state = "Gone"
+	Orders.clear(self)
 	self.model:Destroy()
 	self.callbacks.onFinished(self)
 end

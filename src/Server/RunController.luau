@@ -14,6 +14,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Economy = require(script.Parent.Economy)
 local GuestManager = require(script.Parent.GuestManager)
+local Orders = require(script.Parent.Orders)
 local Seal = require(script.Parent.Seal)
 
 type RunState = Types.RunState
@@ -75,6 +76,7 @@ local function runLoop(id: number)
 		local nightLength = Config.scaled(Config.NIGHT_LENGTH_SECONDS)
 		tweenClock(Config.CLOCK_NIGHT, Config.scaled(2))
 		setPhase("Night", nightLength)
+		Orders.setNight(state.night) -- decides which requests guests may ask for
 		GuestManager.startNight(nightLength, #Players:GetPlayers())
 		task.wait(nightLength)
 		if id ~= runId then

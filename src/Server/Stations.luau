@@ -87,8 +87,10 @@ function Stations.claim(guest: any): Station?
 end
 
 -- The guest has reached the stand spot: light up the prompt.
-function Stations.setReady(station: Station, guestName: string)
-	station.prompt.ObjectText = ("%s - %s"):format(guestName, station.serviceType)
+-- objectText says who is waiting and what for; actionText is what Hold E does.
+function Stations.setReady(station: Station, objectText: string, actionText: string)
+	station.prompt.ObjectText = objectText
+	station.prompt.ActionText = actionText
 	station.prompt.Enabled = true
 end
 
@@ -96,6 +98,7 @@ function Stations.release(station: Station)
 	station.occupant = nil
 	station.prompt.Enabled = false
 	station.prompt.ObjectText = station.serviceType
+	station.prompt.ActionText = "Serve"
 end
 
 return Stations

@@ -13,4 +13,9 @@ runStateRemote.OnClientEvent:Connect(function(state)
 	HUD.setState(state)
 end)
 
+local noticeRemote = remotes:WaitForChild("Notice") :: RemoteEvent
+noticeRemote.OnClientEvent:Connect(function(text)
+	HUD.showNotice(text)
+end)
+
 print("[Spiritbound] Client ready.")

@@ -1,11 +1,13 @@
 --!strict
--- In-night HUD: night number, phase, countdown, seal stars, guests, coins.
+-- In-night HUD: night number, phase, countdown, seal stars, guests, coins,
+-- what you are carrying, and short notices from the server.
 -- Built in code so it syncs through Rojo. Pure display: it never changes game state.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Requests = require(ReplicatedStorage.Shared.Requests)
 local Types = require(ReplicatedStorage.Shared.Types)
 
 type RunState = Types.RunState
@@ -169,6 +171,23 @@ coinsLabel.Size = UDim2.new(0, 200, 0, 30)
 coinsLabel.TextXAlignment = Enum.TextXAlignment.Right
 coinsLabel.Text = "0 coins"
 
+-- What you are carrying, under the coins
+local carryLabel = label(gui, "Carrying", 18, COLOR_TEXT)
+carryLabel.AnchorPoint = Vector2.new(1, 0)
+carryLabel.Position = UDim2.new(1, -24, 0, 58)
+carryLabel.Size = UDim2.new(0, 260, 0, 24)
+carryLabel.TextXAlignment = Enum.TextXAlignment.Right
+
+-- Short messages from the server, low on the screen
+local NOTICE_SECONDS = 4
+local noticeLabel = label(gui, "Notice", 22, COLOR_TEXT)
+noticeLabel.AnchorPoint = Vector2.new(0.5, 1)
+noticeLabel.Position = UDim2.new(0.5, 0, 0.8, 0)
+noticeLabel.Size = UDim2.new(0, 700, 0, 60)
+noticeLabel.TextWrapped = true
+noticeLabel.Visible = false
+local noticeId = 0
+
 local banner = Instance.new("TextLabel")
 banner.Name = "Banner"
 banner.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -216,6 +235,32 @@ function HUD.setState(newState: RunState)
 		banner.Visible = true
 	end
 end
+
+-- Show a message for a few seconds. A newer message replaces an older one:
+-- noticeId lets the old timer see that it has been replaced and do nothing.
+function HUD.showNotice(text: string)
+	noticeId += 1
+	local id = noticeId
+	noticeLabel.Text = text
+	noticeLabel.Visible = true
+	task.delay(NOTICE_SECONDS, function()
+		if id == noticeId then
+			noticeLabel.Visible = false
+		end
+	end)
+end
+
+-- The server sets the "Carrying" attribute on the player; Roblox replicates it
+local function refreshCarrying()
+	local item = player:GetAttribute("Carrying")
+	if typeof(item) == "string" then
+		carryLabel.Text = ("carrying: %s"):format(Requests.itemName(item))
+	else
+		carryLabel.Text = ""
+	end
+end
+player:GetAttributeChangedSignal("Carrying"):Connect(refreshCarrying)
+refreshCarrying()
 
 -- Coins come from leaderstats, which the server owns and Roblox replicates
 task.spawn(function()

@@ -20,6 +20,7 @@ local function ensureRemote(name: string, className: string): Instance
 	return remote
 end
 ensureRemote("RunState", "RemoteEvent") -- server -> client: RunState snapshots
+ensureRemote("Notice", "RemoteEvent") -- server -> one client: a short message to show
 
 -- Boot order matters: placeholders create tagged parts, the guest system
 -- registers them, then the run loop starts using them.
@@ -33,6 +34,9 @@ require(script.Parent.Economy) -- sets up leaderstats for every player
 
 local GuestManager = require(script.Parent.GuestManager)
 GuestManager.init()
+
+local StationActions = require(script.Parent.StationActions)
+StationActions.init() -- the room buttons (towel shelves, ...)
 
 local RunController = require(script.Parent.RunController)
 
