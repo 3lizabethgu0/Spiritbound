@@ -78,6 +78,13 @@ local function runLoop(id: number)
 		tweenClock(Config.CLOCK_NIGHT, Config.scaled(2))
 		setPhase("Night", nightLength)
 		Orders.setNight(state.night) -- decides which requests guests may ask for
+
+		-- Listen BEFORE the guests start, so the signal cannot be missed
+		local cleared = false
+		local clearedConnection = GuestManager.NightCleared:Connect(function()
+			cleared = true
+		end)
+
 		if Config.TUTORIAL_NIGHT_ENABLED and state.night == 1 then
 			-- Night 1 is the tutorial round: a personal guest for each player
 			-- first, then a couple of shared guests once that stage is over.
@@ -92,7 +99,18 @@ local function runLoop(id: number)
 			Tutorial.reset()
 			GuestManager.startNight(nightLength, #Players:GetPlayers())
 		end
-		task.wait(nightLength)
+		-- The night lasts until its time is up, or until every guest has come
+		-- and been dealt with, whichever is first. Checking a few times a second
+		-- (instead of one long wait) is what lets it end early.
+		local deadline = os.clock() + nightLength
+		while os.clock() < deadline and not cleared and id == runId do
+			task.wait(0.25)
+		end
+		clearedConnection:Disconnect()
+		if cleared and id == runId then
+			print(("[Run] night %d: every guest dealt with, ending early"):format(state.night))
+			task.wait(Config.scaled(Config.NIGHT_EARLY_END_DELAY_SECONDS)) -- a beat to see the last guest served
+		end
 		Tutorial.stop() -- does nothing unless the stage is somehow still running
 		if id ~= runId then
 			return

@@ -65,7 +65,8 @@ local function register(part: Instance): boolean
 end
 
 -- Show or hide the Hold E prompt on every button with this Thing.
--- The lantern incident will call this with true when the lanterns blow out.
+-- Something that makes a hidden button useful calls this with true: for
+-- example the lantern incident, when the lanterns blow out.
 function StationActions.setEnabled(thing: string, enabled: boolean)
 	for _, prompt in promptsByThing[thing] or {} do
 		prompt.Enabled = enabled
@@ -86,19 +87,25 @@ function StationActions.init()
 	end
 	print(("[Stations] %d room button(s) have an action"):format(count))
 
-	-- Remember every button's prompt by Thing, then hide the ones not needed yet.
+	-- Remember every button's prompt by Thing, and hide every button that has
+	-- no action yet (repair bench, tubs, lanterns...). A button only shows its
+	-- Hold E prompt once a row for it exists in Requests' station actions, so a
+	-- task appears in the world when it is introduced, not before.
 	-- This happens while the game runs; the saved map is not changed.
+	local hidden = 0
 	for _, part in folder:GetChildren() do
 		local thing = part:GetAttribute("Thing")
 		local prompt = part:FindFirstChildWhichIsA("ProximityPrompt", true)
 		if typeof(thing) == "string" and prompt then
 			promptsByThing[thing] = promptsByThing[thing] or {}
 			table.insert(promptsByThing[thing], prompt)
+			if not Requests.stationAction(thing) then
+				prompt.Enabled = false
+				hidden += 1
+			end
 		end
 	end
-	for _, thing in Requests.hiddenStations() do
-		StationActions.setEnabled(thing, false)
-	end
+	print(("[Stations] %d room button(s) hidden until their task is introduced"):format(hidden))
 end
 
 return StationActions

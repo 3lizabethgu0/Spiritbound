@@ -106,7 +106,9 @@ local function stateFor(player: Player): TutorialState
 		endsAt = endsAt,
 		guest = if guestAlive then guest.model else nil,
 		guestPosition = if guestAlive then guest.root.Position else nil,
-		personalTotal = if entry then 1 else 0,
+		-- Counted once the guest has arrived and is ready (endsAt is set then),
+		-- so the HUD's guests label stays hidden while it is still walking in
+		personalTotal = if entry and endsAt ~= nil then 1 else 0,
 		personalServed = if entry and entry.served then 1 else 0,
 	}
 end

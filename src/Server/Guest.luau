@@ -137,6 +137,12 @@ function Guest.new(
 		self.model:SetAttribute("OwnerUserId", self.owner.UserId)
 	end
 	self.model.Parent = parent
+	-- Keep the guest's physics on the server. Left alone, Roblox hands a moving
+	-- body to whichever player is "responsible" for it, to save server work. The
+	-- server's MoveTo commands then have to travel to that player's device and
+	-- back: the guest stutters, MoveTo reports "could not reach it", and the walk
+	-- is abandoned. nil means the server keeps it. (Must come after parenting.)
+	self.root:SetNetworkOwner(nil)
 	self.label, self.bar = buildTag(self.model, self.name)
 
 	task.spawn(function()
@@ -190,7 +196,8 @@ function Guest._walkTo(self: any, target: Vector3, timeout: number, abortIf: (()
 		length += (waypoints[i].Position - waypoints[i - 1].Position).Magnitude
 	end
 	-- Not run through Config.scaled: the debug time scale speeds up waits, not walking.
-	local expected = length / math.max(humanoid.WalkSpeed, 1)
+	-- Uses the slow speed, so the allowance is generous whatever the pace.
+	local expected = length / math.max(Config.GUEST_WALK_SPEED, 1)
 	timeout = math.max(timeout, expected * Config.GUEST_WALK_TIMEOUT_FACTOR + Config.GUEST_WALK_TIMEOUT_MIN_SECONDS)
 
 	local started = os.clock()
@@ -202,6 +209,12 @@ function Guest._walkTo(self: any, target: Vector3, timeout: number, abortIf: (()
 		if waypoint.Action == Enum.PathWaypointAction.Jump then
 			humanoid.Jump = true
 		end
+		-- Pace: fast while far from the bathhouse, a walk once close. Waypoints
+		-- are only a few studs apart, so checking here keeps the change prompt.
+		local fromLobby = (root.Position - self.queuePoint).Magnitude
+		humanoid.WalkSpeed = if fromLobby > Config.GUEST_SLOW_RADIUS
+			then Config.GUEST_FAR_WALK_SPEED
+			else Config.GUEST_WALK_SPEED
 		humanoid:MoveTo(waypoint.Position)
 		local reached = humanoid.MoveToFinished:Wait()
 		if not reached or os.clock() - started > timeout then
@@ -365,7 +378,14 @@ function Guest._run(self: any)
 		self.label.TextColor3 = COLOR_ANGRY
 		self.bar.Size = UDim2.new(0, 0, 1, 0)
 	end
-	self:_walkTo(self.spawnPoint, Config.scaled(60))
+	-- A walk can fail partway. Try again from wherever the guest stopped, so it
+	-- is seen walking out instead of vanishing where it stood.
+	for attempt = 1, 3 do
+		if not self.alive or self:_walkTo(self.spawnPoint, Config.scaled(60)) then
+			break
+		end
+		task.wait(0.5)
+	end
 	self:destroy()
 end
 

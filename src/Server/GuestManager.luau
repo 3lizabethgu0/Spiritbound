@@ -17,11 +17,16 @@ GuestManager.Changed = changed.Event -- fires (served: number, total: number)
 local guestAngry = Instance.new("BindableEvent")
 GuestManager.GuestAngry = guestAngry.Event -- fires (guestName: string) when a guest leaves unserved
 
+local nightCleared = Instance.new("BindableEvent")
+GuestManager.NightCleared = nightCleared.Event -- fires once when every guest of the night has come and been dealt with
+
 local active: { [number]: any } = {}
 local nextId = 0
 local served = 0
 local total = 0
 local spawnGeneration = 0 -- bumped to cancel an in-progress spawn schedule
+local arrivalsDone = false -- the last guest of the night has appeared
+local clearedFired = false -- NightCleared already fired for this night
 
 local folder = workspace:FindFirstChild("Guests") or Instance.new("Folder")
 folder.Name = "Guests"
@@ -43,6 +48,22 @@ local function notify()
 	changed:Fire(served, total)
 end
 
+-- Is the night's work finished? True once the last guest has appeared and
+-- nobody is still on the way in or waiting. A guest who was served, or who
+-- left unserved, is dealt with: there is nothing more the players can do.
+local function checkCleared()
+	if not arrivalsDone or clearedFired then
+		return
+	end
+	for _, guest in active do
+		if guest.state == "Arriving" or guest.state == "Waiting" then
+			return
+		end
+	end
+	clearedFired = true
+	nightCleared:Fire()
+end
+
 function GuestManager.init()
 	Stations.init()
 end
@@ -56,9 +77,11 @@ function GuestManager.spawnGuest()
 		onServed = function()
 			served += 1
 			notify()
+			checkCleared()
 		end,
 		onAngry = function(g)
 			guestAngry:Fire(g.name)
+			checkCleared()
 		end,
 		onFinished = function()
 			active[id] = nil
@@ -99,6 +122,8 @@ end
 function GuestManager.beginNight()
 	spawnGeneration += 1
 	served, total = 0, 0
+	arrivalsDone = false
+	clearedFired = false
 	notify()
 end
 
@@ -116,6 +141,10 @@ function GuestManager.spawnOverTime(count: number, gap: number)
 				task.wait(gap)
 			end
 		end
+		if generation == spawnGeneration then
+			arrivalsDone = true -- nobody else is coming tonight
+			checkCleared()
+		end
 	end)
 end
 
@@ -130,6 +159,7 @@ end
 -- Night over: stop spawning, send everyone home, report the tally.
 function GuestManager.endNight(): (number, number)
 	spawnGeneration += 1
+	arrivalsDone = false -- the night is over: sending guests home must not signal "cleared"
 	for _, guest in active do
 		guest:dismiss()
 	end

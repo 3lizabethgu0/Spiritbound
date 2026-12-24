@@ -12,6 +12,7 @@ local Config = {}
 -- Run structure
 ----------------------------------------------------------------
 Config.NIGHT_LENGTH_SECONDS = 240          -- DECIDED  ~4 minutes per night
+Config.NIGHT_EARLY_END_DELAY_SECONDS = 3   -- PROPOSED pause before dawn when every guest was dealt with early
 Config.DAWN_LENGTH_SECONDS = 30            -- DECIDED  ~30 seconds of dawn
 Config.LEGENDARY_NIGHT = 100               -- DECIDED  the 100-night goal
 Config.TUTORIAL_NIGHT_ENABLED = true       -- DECIDED  night 1 is the tutorial round (no separate "Night 0")
@@ -88,7 +89,12 @@ Config.GUEST_HANDOVER_SECONDS = 2          -- OPEN     "Hold E" on a personal gu
 -- Guests
 ----------------------------------------------------------------
 Config.GUEST_PATIENCE_SECONDS = 45         -- OPEN     from arrival until the guest storms off
-Config.GUEST_WALK_SPEED = 12               -- OPEN     studs per second (player default is 16)
+-- Guests hurry while they are far from the bathhouse and slow to a walk near
+-- it, on the way in and on the way out. "Near" is measured from the lobby
+-- queue point.
+Config.GUEST_WALK_SPEED = 12               -- OPEN     studs per second near the bathhouse (player default is 16)
+Config.GUEST_FAR_WALK_SPEED = 32           -- OPEN     studs per second while far away
+Config.GUEST_SLOW_RADIUS = 60              -- OPEN     studs from the lobby inside which guests walk slowly
 Config.GUEST_ARRIVAL_WINDOW = 0.7           -- OPEN     guests arrive spread over this share of the night
 Config.CARRY_SLOTS_DEFAULT = 1             -- PROPOSED one item at a time
 Config.CARRY_SLOTS_RUNNER = 2              -- PROPOSED Runner class carries two

@@ -223,10 +223,13 @@ function HUD.setState(newState: RunState)
 		nightLabel.Text = ("NIGHT %d"):format(newState.night)
 		nightLabel.TextColor3 = COLOR_TEXT
 		timerLabel.TextColor3 = COLOR_DIM
-		guestsLabel.Text = ("guests served %d / %d"):format(
-			newState.guestsServed + personalServed,
-			newState.guestsTotal + personalTotal
-		)
+		-- Nothing to count until the first guest has arrived
+		local total = newState.guestsTotal + personalTotal
+		if total > 0 then
+			guestsLabel.Text = ("guests served %d / %d"):format(newState.guestsServed + personalServed, total)
+		else
+			guestsLabel.Text = ""
+		end
 		banner.Visible = false
 	elseif newState.phase == "Dawn" then
 		nightLabel.Text = "DAWN"

@@ -55,14 +55,6 @@ local STATION_ACTIONS: { [string]: StationAction } = {
 	TowelShelf = { actionText = "Take towels", holdSeconds = 1, gives = "Towels" },
 }
 
--- Buttons whose Hold E prompt stays hidden until something makes them useful.
--- The lanterns only need fixing once the "lanterns blow out" incident exists.
-local HIDDEN_UNTIL_NEEDED: { string } = { "Lantern1", "Lantern2" }
-
-function Requests.hiddenStations(): { string }
-	return HIDDEN_UNTIL_NEEDED
-end
-
 -- Every request a guest may ask for on this night. Requests unlock as the
 -- nights go up: night 1 only has the simplest one.
 function Requests.availableOn(night: number): { Request }

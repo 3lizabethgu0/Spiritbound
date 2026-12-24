@@ -39,7 +39,7 @@ export type TutorialState = {
 	                       -- The client shows nothing of the tutorial while this is nil.
 	guest: Instance?,      -- this player's personal guest (may not have loaded on the client yet)
 	guestPosition: Vector3?,
-	personalTotal: number, -- 1 if this player had a personal guest tonight
+	personalTotal: number, -- 1 once this player's personal guest has arrived and is ready
 	personalServed: number, -- 1 once it was served (or skipped)
 }
 
