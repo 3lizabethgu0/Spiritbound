@@ -47,6 +47,7 @@ function GuestManager.init()
 	Stations.init()
 end
 
+-- Bring in one shared guest. The total only counts guests that have arrived.
 function GuestManager.spawnGuest()
 	nextId += 1
 	total += 1
@@ -67,18 +68,44 @@ function GuestManager.spawnGuest()
 	notify()
 end
 
--- Spread this night's guests over the first part of the night.
-function GuestManager.startNight(nightLength: number, playerCount: number)
+-- Where every guest of a group should appear, so they arrive together
+function GuestManager.pickSpawn(): Vector3
+	return taggedPoint("GuestSpawn", FALLBACK_SPAWN)
+end
+
+export type PersonalHooks = {
+	onReady: (guest: any) -> (),
+	onServed: (guest: any, player: Player) -> (),
+}
+
+-- A tutorial guest that belongs to one player. It is not part of the
+-- served/total tally: each player's HUD counts their own (see Tutorial).
+function GuestManager.spawnPersonal(owner: Player, spawnPoint: Vector3, request: any, hooks: PersonalHooks): any
+	nextId += 1
+	local id = nextId
+	local guest = Guest.new(id, spawnPoint, taggedPoint("GuestQueue", FALLBACK_QUEUE), folder, {
+		onServed = hooks.onServed,
+		onAngry = function() end, -- personal guests are excused, never angry
+		onFinished = function()
+			active[id] = nil
+		end,
+		onReady = hooks.onReady,
+	}, { owner = owner, request = request })
+	active[id] = guest
+	return guest
+end
+
+-- A new night: cancel any spawning still going on and zero the tally
+function GuestManager.beginNight()
 	spawnGeneration += 1
-	local generation = spawnGeneration
 	served, total = 0, 0
 	notify()
+end
 
-	local count = Config.guestsForPlayerCount(playerCount)
-	local window = nightLength * Config.GUEST_ARRIVAL_WINDOW
-	local gap = if count > 1 then window / (count - 1) else 0
-	print(("[Guests] %d guests tonight, one every %.0fs, %d station(s)"):format(count, gap, Stations.count()))
-
+-- Bring in `count` shared guests, one every `gap` seconds, starting now
+function GuestManager.spawnOverTime(count: number, gap: number)
+	local generation = spawnGeneration
+	print(("[Guests] %d guests coming, one every %.0fs, %d station(s)"):format(count, gap, Stations.count()))
 	task.spawn(function()
 		for i = 1, count do
 			if generation ~= spawnGeneration then
@@ -90,6 +117,14 @@ function GuestManager.startNight(nightLength: number, playerCount: number)
 			end
 		end
 	end)
+end
+
+-- A normal night: spread the guests over the first part of the night.
+function GuestManager.startNight(nightLength: number, playerCount: number)
+	GuestManager.beginNight()
+	local count = Config.guestsForPlayerCount(playerCount)
+	local window = nightLength * Config.GUEST_ARRIVAL_WINDOW
+	GuestManager.spawnOverTime(count, if count > 1 then window / (count - 1) else 0)
 end
 
 -- Night over: stop spawning, send everyone home, report the tally.

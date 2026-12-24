@@ -21,6 +21,8 @@ local function ensureRemote(name: string, className: string): Instance
 end
 ensureRemote("RunState", "RemoteEvent") -- server -> client: RunState snapshots
 ensureRemote("Notice", "RemoteEvent") -- server -> one client: a short message to show
+ensureRemote("Tutorial", "RemoteEvent") -- server -> one client: that player's TutorialState
+ensureRemote("TutorialVote", "RemoteEvent") -- client -> server: "I vote to skip the tutorial"
 
 -- Boot order matters: placeholders create tagged parts, the guest system
 -- registers them, then the run loop starts using them.

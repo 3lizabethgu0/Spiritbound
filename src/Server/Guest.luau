@@ -5,6 +5,11 @@
 -- While Waiting, the guest holds an order (see Orders.luau).
 -- Served: a player handed over what the order wants, in time.
 -- Angry:  patience ran out, or dawn came first.
+--
+-- A PERSONAL guest (the tutorial) belongs to one player: `owner`. Only the
+-- owner can serve it, it waits in the lobby with the Hold E prompt on itself,
+-- it never loses patience, and if it leaves unserved it is Excused: no anger,
+-- no cost to the seal. Other players' devices hide it (Client/PersonalGuests).
 
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
@@ -14,14 +19,21 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Collisions = require(script.Parent.Collisions)
 local Economy = require(script.Parent.Economy)
 local Orders = require(script.Parent.Orders)
+local Requests = require(ReplicatedStorage.Shared.Requests)
 local Stations = require(script.Parent.Stations)
 
-export type GuestState = "Arriving" | "Waiting" | "Served" | "Angry" | "Gone"
+export type GuestState = "Arriving" | "Waiting" | "Served" | "Angry" | "Excused" | "Gone"
 
 export type Callbacks = {
 	onServed: (guest: any, player: Player) -> (),
 	onAngry: (guest: any) -> (), -- left unserved: patience ran out or dawn came
 	onFinished: (guest: any) -> (),
+	onReady: ((guest: any) -> ())?, -- started waiting with an order
+}
+
+export type Options = {
+	owner: Player?, -- makes this a personal guest
+	request: Requests.Request?, -- the order to ask for, instead of a random one
 }
 
 local Guest = {}
@@ -90,8 +102,18 @@ local function buildTag(model: Model, name: string): (TextLabel, Frame)
 	return label, bar
 end
 
-function Guest.new(id: number, spawnPoint: Vector3, queuePoint: Vector3, parent: Instance, callbacks: Callbacks)
+function Guest.new(
+	id: number,
+	spawnPoint: Vector3,
+	queuePoint: Vector3,
+	parent: Instance,
+	callbacks: Callbacks,
+	options: Options?
+)
 	local self = setmetatable({}, Guest)
+	self.owner = if options then options.owner else nil
+	self.request = if options then options.request else nil
+	self.prompt = nil :: ProximityPrompt?
 	self.id = id
 	self.name = NAMES[(id - 1) % #NAMES + 1]
 	self.state = "Arriving" :: GuestState
@@ -110,6 +132,10 @@ function Guest.new(id: number, spawnPoint: Vector3, queuePoint: Vector3, parent:
 	self.humanoid = self.model:FindFirstChildOfClass("Humanoid") :: Humanoid
 	self.root = self.model:FindFirstChild("HumanoidRootPart") :: BasePart
 	self.model:PivotTo(CFrame.new(spawnPoint))
+	if self.owner then
+		-- Set BEFORE parenting, so it reaches every client together with the model
+		self.model:SetAttribute("OwnerUserId", self.owner.UserId)
+	end
 	self.model.Parent = parent
 	self.label, self.bar = buildTag(self.model, self.name)
 
@@ -196,28 +222,22 @@ function Guest._setPatience(self: any, fraction: number)
 	self.bar.BackgroundColor3 = COLOR_WAITING:Lerp(COLOR_ANGRY, 1 - f)
 end
 
-function Guest._run(self: any)
-	-- 1. Walk from the spawn point, through the real building, to the queue point in the lobby.
-	--    Pathfinding finds the way in by itself; the doorway is just a gap in the walls.
-	self:_walkTo(self.queuePoint, Config.scaled(60), function()
-		return self.dismissed
-	end)
-	if not self.alive then
-		return
+-- Left without being served. A personal guest is excused; anyone else is angry.
+function Guest._giveUp(self: any)
+	if self.owner then
+		self.state = "Excused"
+	else
+		self.state = "Angry"
+		print(("[Guest] %s left unserved"):format(self.name))
+		self.callbacks.onAngry(self)
 	end
+end
 
-	-- 2. Wait. Patience starts now and keeps ticking while walking to a station.
+-- Waiting, shared guest: claim a check-in spot, walk to it, and lose patience.
+function Guest._waitAtStation(self: any)
+	-- Patience starts now and keeps ticking while walking to a station.
 	local patience = Config.scaled(Config.GUEST_PATIENCE_SECONDS)
 	self.deadline = os.clock() + patience
-	if self.dismissed then
-		self.state = "Angry"
-		self.callbacks.onAngry(self)
-	else
-		self.state = "Waiting"
-		-- The order exists from now until the guest is served or gives up
-		self.order = Orders.assign(self)
-		self.label.Text = ("%s: %s"):format(self.name, self.order.request.name)
-	end
 
 	while self.alive and self.state == "Waiting" do
 		if not self.station then
@@ -254,11 +274,68 @@ function Guest._run(self: any)
 		local remaining = self.deadline - os.clock()
 		self:_setPatience(remaining / patience)
 		if (self.dismissed or remaining <= 0) and self.state == "Waiting" then
-			self.state = "Angry"
-			print(("[Guest] %s left unserved"):format(self.name))
-			self.callbacks.onAngry(self)
+			self:_giveUp()
 		end
 		task.wait(0.25)
+	end
+end
+
+-- Waiting, personal guest: stay put with the prompt on the guest itself.
+-- No check-in spot is used, so any number of personal guests can stand in the
+-- same place (each player only sees their own). No patience: it waits until it
+-- is served, released by the tutorial, or dawn comes.
+function Guest._waitAsPersonal(self: any)
+	local request = self.order.request
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ObjectText = ("%s wants %s"):format(self.name, request.name)
+	prompt.ActionText = request.deliverText
+	prompt.HoldDuration = Config.GUEST_HANDOVER_SECONDS
+	prompt.MaxActivationDistance = 8
+	prompt.RequiresLineOfSight = false
+	prompt.Triggered:Connect(function(player: Player)
+		self:serve(player)
+	end)
+	prompt.Parent = self.root
+	self.prompt = prompt
+
+	while self.alive and self.state == "Waiting" do
+		if self.dismissed then
+			self:_giveUp()
+		end
+		task.wait(0.25)
+	end
+end
+
+function Guest._run(self: any)
+	-- 1. Walk from the spawn point, through the real building, to the queue point in the lobby.
+	--    Pathfinding finds the way in by itself; the doorway is just a gap in the walls.
+	self:_walkTo(self.queuePoint, Config.scaled(60), function()
+		return self.dismissed or self.state ~= "Arriving"
+	end)
+	if not self.alive then
+		return
+	end
+
+	-- 2. Wait with an order, unless something already ended the visit on the way in
+	if self.state == "Arriving" then
+		if self.dismissed then
+			self:_giveUp()
+		else
+			self.state = "Waiting"
+			-- The order exists from now until the guest is served or gives up
+			self.order = Orders.assign(self, self.request)
+			self.label.Text = ("%s: %s"):format(self.name, self.order.request.name)
+			if self.callbacks.onReady then
+				self.callbacks.onReady(self)
+			end
+		end
+	end
+	if self.state == "Waiting" then
+		if self.owner then
+			self:_waitAsPersonal()
+		else
+			self:_waitAtStation()
+		end
 	end
 
 	Orders.clear(self) -- served or not, the order is over
@@ -271,6 +348,10 @@ function Guest._run(self: any)
 		Stations.release(self.station)
 		self.station = nil
 	end
+	if self.prompt then
+		self.prompt:Destroy()
+		self.prompt = nil
+	end
 	if not self.alive then
 		return
 	end
@@ -280,7 +361,7 @@ function Guest._run(self: any)
 		self.label.TextColor3 = COLOR_SERVED
 		self.bar.Size = UDim2.new(1, 0, 1, 0)
 		self.bar.BackgroundColor3 = COLOR_SERVED
-	else
+	elseif self.state == "Angry" then
 		self.label.TextColor3 = COLOR_ANGRY
 		self.bar.Size = UDim2.new(0, 0, 1, 0)
 	end
@@ -288,10 +369,18 @@ function Guest._run(self: any)
 	self:destroy()
 end
 
--- Called from the station's ProximityPrompt on the server. Validates before paying:
--- the player must be carrying what this guest's order wants.
+-- Called from a ProximityPrompt on the server. Validates before paying:
+-- a personal guest only accepts its owner, and the player must be carrying
+-- what this guest's order wants.
 function Guest.serve(self: any, player: Player): boolean
-	if self.state ~= "Waiting" or not self.station or self.dismissed then
+	if self.state ~= "Waiting" or self.dismissed then
+		return false
+	end
+	if self.owner then
+		if player ~= self.owner then
+			return false
+		end
+	elseif not self.station then
 		return false
 	end
 	if not Orders.tryDeliver(self, player) then
@@ -303,6 +392,19 @@ function Guest.serve(self: any, player: Player): boolean
 	print(("[Guest] %s served by %s (+%d coins)"):format(self.name, player.Name, Config.COINS_PER_SERVED_GUEST))
 	self.callbacks.onServed(self, player)
 	return true
+end
+
+-- The tutorial stage ended (skip vote or time limit): leave as if served.
+-- No hand-over happened, so onServed is not called; coins only if Config says so.
+function Guest.release(self: any)
+	if self.state ~= "Waiting" and self.state ~= "Arriving" then
+		return
+	end
+	self.state = "Served"
+	if self.owner and Config.TUTORIAL_SKIP_PAYS_COINS then
+		Economy.addCoins(self.owner, Config.COINS_PER_SERVED_GUEST)
+	end
+	print(("[Guest] %s released by the tutorial"):format(self.name))
 end
 
 -- Dawn came: anyone still here leaves unhappy.

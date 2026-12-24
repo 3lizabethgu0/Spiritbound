@@ -11,6 +11,9 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Carry = {}
 
+local changed = Instance.new("BindableEvent")
+Carry.Changed = changed.Event -- fires (player: Player, item: string?)
+
 local held: { [Player]: string } = {}
 local tools: { [Player]: Tool } = {}
 
@@ -61,6 +64,7 @@ function Carry.give(player: Player, item: string): boolean
 	held[player] = item
 	player:SetAttribute("Carrying", item)
 	showTool(player, item)
+	changed:Fire(player, item)
 	return true
 end
 
@@ -74,9 +78,13 @@ function Carry.take(player: Player, item: string): boolean
 end
 
 function Carry.clear(player: Player)
+	local had = held[player] ~= nil
 	held[player] = nil
 	player:SetAttribute("Carrying", nil)
 	removeTool(player)
+	if had then
+		changed:Fire(player, nil)
+	end
 end
 
 -- A respawn empties the hands: Roblox destroys the old character and its tools

@@ -16,6 +16,7 @@ local Economy = require(script.Parent.Economy)
 local GuestManager = require(script.Parent.GuestManager)
 local Orders = require(script.Parent.Orders)
 local Seal = require(script.Parent.Seal)
+local Tutorial = require(script.Parent.Tutorial)
 
 type RunState = Types.RunState
 type RunPhase = Types.RunPhase
@@ -77,8 +78,22 @@ local function runLoop(id: number)
 		tweenClock(Config.CLOCK_NIGHT, Config.scaled(2))
 		setPhase("Night", nightLength)
 		Orders.setNight(state.night) -- decides which requests guests may ask for
-		GuestManager.startNight(nightLength, #Players:GetPlayers())
+		if Config.TUTORIAL_NIGHT_ENABLED and state.night == 1 then
+			-- Night 1 is the tutorial round: a personal guest for each player
+			-- first, then a couple of shared guests once that stage is over.
+			GuestManager.beginNight()
+			Tutorial.start(Players:GetPlayers(), function()
+				GuestManager.spawnOverTime(
+					Config.TUTORIAL_SHARED_GUESTS,
+					Config.scaled(Config.TUTORIAL_SHARED_GUEST_GAP_SECONDS)
+				)
+			end)
+		else
+			Tutorial.reset()
+			GuestManager.startNight(nightLength, #Players:GetPlayers())
+		end
 		task.wait(nightLength)
+		Tutorial.stop() -- does nothing unless the stage is somehow still running
 		if id ~= runId then
 			return
 		end

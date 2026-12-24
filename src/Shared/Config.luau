@@ -14,7 +14,7 @@ local Config = {}
 Config.NIGHT_LENGTH_SECONDS = 240          -- DECIDED  ~4 minutes per night
 Config.DAWN_LENGTH_SECONDS = 30            -- DECIDED  ~30 seconds of dawn
 Config.LEGENDARY_NIGHT = 100               -- DECIDED  the 100-night goal
-Config.TUTORIAL_NIGHT_ENABLED = true       -- PROPOSED "Night 0" teaches serving, seal, dawn
+Config.TUTORIAL_NIGHT_ENABLED = true       -- DECIDED  night 1 is the tutorial round (no separate "Night 0")
 Config.RUN_RESTART_SECONDS = 10            -- OPEN     pause after the seal cracks before a new run (until the lobby exists)
 
 -- Testing only. 1 = real time. 10 = nights are 24 s, dawn 3 s. Keep at 1 when you commit.
@@ -24,6 +24,17 @@ Config.DEBUG_TIME_SCALE = 1
 function Config.scaled(seconds: number): number
 	return seconds / math.max(Config.DEBUG_TIME_SCALE, 0.01)
 end
+
+----------------------------------------------------------------
+-- Tutorial (night 1)
+----------------------------------------------------------------
+-- Each player gets one personal guest that only they can see and serve.
+-- The tutorial stage ends when everyone has served theirs, when more than
+-- half the players vote to skip, or when the time limit runs out.
+Config.TUTORIAL_SHARED_GUESTS = 2          -- DECIDED  guests anyone can serve, arriving after the tutorial stage
+Config.TUTORIAL_TIME_LIMIT_SECONDS = 120   -- PROPOSED counted from when the personal guests are ready
+Config.TUTORIAL_SHARED_GUEST_GAP_SECONDS = 15 -- OPEN  time between the shared guests
+Config.TUTORIAL_SKIP_PAYS_COINS = false    -- PROPOSED a skipped guest leaves as if served, but pays nothing
 
 ----------------------------------------------------------------
 -- Lighting (grey-box feel, art pass later)
@@ -71,6 +82,7 @@ Config.DEAL_REWARD_PAYOUT_DAWNS = 3        -- PROPOSED pay deal rewards over sev
 -- Interaction
 ----------------------------------------------------------------
 Config.STATION_SERVICE_SECONDS = 3         -- OPEN     how long "Hold E" takes to serve; a station's ServiceSeconds attribute overrides
+Config.GUEST_HANDOVER_SECONDS = 2          -- OPEN     "Hold E" on a personal guest (matches the check-in spots)
 
 ----------------------------------------------------------------
 -- Guests

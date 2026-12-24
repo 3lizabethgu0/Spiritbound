@@ -28,12 +28,13 @@ function Orders.setNight(value: number)
 	night = value
 end
 
--- Give a waiting guest an order, picked from the requests unlocked tonight
-function Orders.assign(guest: any): Order
+-- Give a waiting guest an order. Normally picked from the requests unlocked
+-- tonight; the tutorial passes the request it is teaching.
+function Orders.assign(guest: any, forced: Requests.Request?): Order
 	local available = Requests.availableOn(night)
 	assert(#available > 0, "no request is unlocked on night " .. night)
 	local order: Order = {
-		request = available[math.random(#available)],
+		request = forced or available[math.random(#available)],
 		guestName = guest.name,
 	}
 	open[guest] = order
@@ -54,7 +55,7 @@ function Orders.tryDeliver(guest: any, player: Player): boolean
 	end
 	local request = order.request
 	if not Carry.take(player, request.wants) then
-		Notice.send(player, ("%s wants %s. %s first."):format(order.guestName, request.name, request.steps[1]))
+		Notice.send(player, ("%s wants %s. %s first."):format(order.guestName, request.name, request.steps[1].text))
 		return false
 	end
 	open[guest] = nil

@@ -25,6 +25,11 @@ local COLOR_COIN = Color3.fromRGB(255, 200, 80)
 
 local state: RunState? = nil
 
+-- This player's own tutorial guest. It is not in RunState's shared tally, so
+-- it is added here: every player's label then reads as if there were three guests.
+local personalServed = 0
+local personalTotal = 0
+
 local nextOrder = 0
 local function label(parent: Instance, name: string, size: number, color: Color3): TextLabel
 	nextOrder += 1
@@ -218,13 +223,19 @@ function HUD.setState(newState: RunState)
 		nightLabel.Text = ("NIGHT %d"):format(newState.night)
 		nightLabel.TextColor3 = COLOR_TEXT
 		timerLabel.TextColor3 = COLOR_DIM
-		guestsLabel.Text = ("guests served %d / %d"):format(newState.guestsServed, newState.guestsTotal)
+		guestsLabel.Text = ("guests served %d / %d"):format(
+			newState.guestsServed + personalServed,
+			newState.guestsTotal + personalTotal
+		)
 		banner.Visible = false
 	elseif newState.phase == "Dawn" then
 		nightLabel.Text = "DAWN"
 		nightLabel.TextColor3 = COLOR_DAWN
 		timerLabel.TextColor3 = COLOR_DAWN
-		guestsLabel.Text = ("last night: %d / %d served"):format(newState.guestsServed, newState.guestsTotal)
+		guestsLabel.Text = ("last night: %d / %d served"):format(
+			newState.guestsServed + personalServed,
+			newState.guestsTotal + personalTotal
+		)
 		banner.Visible = false
 	else
 		nightLabel.Text = "SEAL CRACKED"
@@ -233,6 +244,15 @@ function HUD.setState(newState: RunState)
 		guestsLabel.Text = ""
 		banner.Text = ("The seal cracked.\nYou survived %d night%s."):format(newState.night, newState.night == 1 and "" or "s")
 		banner.Visible = true
+	end
+end
+
+-- The tutorial tells us about this player's personal guest; redraw the tally
+function HUD.setPersonal(served: number, total: number)
+	personalServed = served
+	personalTotal = total
+	if state then
+		HUD.setState(state)
 	end
 end
 

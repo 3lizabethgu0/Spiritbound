@@ -7,13 +7,20 @@
 -- Station keys ("TowelShelf") match the "Thing" attribute on the parts in
 -- Workspace.Stations, so both towel shelves share one row.
 
+-- One instruction in a request. `station` is the "Thing" to go to;
+-- leave it out when the step happens at the guest.
+export type Step = {
+	text: string,
+	station: string?,
+}
+
 export type Request = {
 	id: string,
 	name: string, -- shown to players
 	firstNight: number, -- earliest night a guest can ask for this
 	wants: string, -- item id the guest must be handed to be served
 	deliverText: string, -- the Hold E text at the guest
-	steps: { string }, -- instructions in order (the tutorial will show these)
+	steps: { Step }, -- instructions in order (the tutorial shows these)
 }
 
 export type StationAction = {
@@ -38,8 +45,8 @@ local LIST: { Request } = {
 		wants = "Towels",
 		deliverText = "Give towels",
 		steps = {
-			"Take towels from a towel shelf",
-			"Bring the towels to the guest",
+			{ text = "Take towels from a towel shelf", station = "TowelShelf" },
+			{ text = "Bring the towels to the guest" },
 		},
 	},
 }
@@ -47,6 +54,14 @@ local LIST: { Request } = {
 local STATION_ACTIONS: { [string]: StationAction } = {
 	TowelShelf = { actionText = "Take towels", holdSeconds = 1, gives = "Towels" },
 }
+
+-- Buttons whose Hold E prompt stays hidden until something makes them useful.
+-- The lanterns only need fixing once the "lanterns blow out" incident exists.
+local HIDDEN_UNTIL_NEEDED: { string } = { "Lantern1", "Lantern2" }
+
+function Requests.hiddenStations(): { string }
+	return HIDDEN_UNTIL_NEEDED
+end
 
 -- Every request a guest may ask for on this night. Requests unlock as the
 -- nights go up: night 1 only has the simplest one.

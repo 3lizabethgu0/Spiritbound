@@ -16,6 +16,9 @@ local StationActions = {}
 
 local FOLDER_NAME = "Stations"
 
+-- Thing -> its prompts, for buttons that are switched on and off at runtime
+local promptsByThing: { [string]: { ProximityPrompt } } = {}
+
 -- A player finished holding E here. Check everything on the server, then act.
 local function use(player: Player, action: Requests.StationAction)
 	local carrying = Carry.get(player)
@@ -61,6 +64,14 @@ local function register(part: Instance): boolean
 	return true
 end
 
+-- Show or hide the Hold E prompt on every button with this Thing.
+-- The lantern incident will call this with true when the lanterns blow out.
+function StationActions.setEnabled(thing: string, enabled: boolean)
+	for _, prompt in promptsByThing[thing] or {} do
+		prompt.Enabled = enabled
+	end
+end
+
 function StationActions.init()
 	local folder = workspace:FindFirstChild(FOLDER_NAME)
 	if not folder then
@@ -74,6 +85,20 @@ function StationActions.init()
 		end
 	end
 	print(("[Stations] %d room button(s) have an action"):format(count))
+
+	-- Remember every button's prompt by Thing, then hide the ones not needed yet.
+	-- This happens while the game runs; the saved map is not changed.
+	for _, part in folder:GetChildren() do
+		local thing = part:GetAttribute("Thing")
+		local prompt = part:FindFirstChildWhichIsA("ProximityPrompt", true)
+		if typeof(thing) == "string" and prompt then
+			promptsByThing[thing] = promptsByThing[thing] or {}
+			table.insert(promptsByThing[thing], prompt)
+		end
+	end
+	for _, thing in Requests.hiddenStations() do
+		StationActions.setEnabled(thing, false)
+	end
 end
 
 return StationActions
