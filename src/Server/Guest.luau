@@ -144,25 +144,25 @@ function Guest._walkTo(self: any, target: Vector3, timeout: number, abortIf: (()
 			task.wait(0.5) -- the navmesh may still be settling (e.g. right after a teleport)
 		end
 	end
-	local waypoints: { PathWaypoint }
-	if ok and path.Status == Enum.PathStatus.Success then
-		waypoints = path:GetWaypoints()
-	else
-		-- No path (e.g. a wall with no door): walk straight and hope. Logged so the map can be fixed.
-		local nearestPlayer = math.huge
-		for _, player in Players:GetPlayers() do
-			local character = player.Character
-			if character then
-				nearestPlayer = math.min(nearestPlayer, (character:GetPivot().Position - root.Position).Magnitude)
-			end
-		end
-		warn(("[Guest] %s found no path to %s, walking straight (from %s, floor=%s, nearest player %.1f studs, status=%s)"):format(
-			self.name, tostring(target), tostring(root.Position), tostring(humanoid.FloorMaterial), nearestPlayer, tostring(path.Status)))
-		waypoints = {
-			PathWaypoint.new(root.Position, Enum.PathWaypointAction.Walk),
-			PathWaypoint.new(target, Enum.PathWaypointAction.Walk),
-		}
+	if not (ok and path.Status == Enum.PathStatus.Success) then
+		-- No path (e.g. a wall with no door, or the target is in water). Stay put rather
+		-- than walk straight at it: a straight line from the far bank is a swim across
+		-- the river. Logged so the map can be fixed.
+		warn(("[Guest] %s found no path to %s from %s (floor=%s, status=%s)"):format(
+			self.name, tostring(target), tostring(root.Position), tostring(humanoid.FloorMaterial), tostring(path.Status)))
+		return false
 	end
+	local waypoints = path:GetWaypoints()
+
+	-- Allow at least `timeout`, or longer for a long route: a 400-stud walk with
+	-- stairs and turns takes well over the 60 s the callers used to assume.
+	local length = 0
+	for i = 2, #waypoints do
+		length += (waypoints[i].Position - waypoints[i - 1].Position).Magnitude
+	end
+	-- Not run through Config.scaled: the debug time scale speeds up waits, not walking.
+	local expected = length / math.max(humanoid.WalkSpeed, 1)
+	timeout = math.max(timeout, expected * Config.GUEST_WALK_TIMEOUT_FACTOR + Config.GUEST_WALK_TIMEOUT_MIN_SECONDS)
 
 	local started = os.clock()
 	for i = 2, #waypoints do -- waypoint 1 is where we already stand

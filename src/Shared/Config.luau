@@ -91,13 +91,26 @@ Config.CARRY_SLOTS_RUNNER = 2              -- PROPOSED Runner class carries two
 Config.GUEST_OFF_PATH_COST = 5             -- PROPOSED
 Config.GUEST_OFF_PATH_MATERIALS = {
 	"Grass", "LeafyGrass", "Mud", "Sand", "Rock", "Snow",
-	"Sandstone", "Basalt", "Limestone", "Salt", "Ice", "Glacier", "Water",
+	"Sandstone", "Basalt", "Limestone", "Salt", "Ice", "Glacier",
 }
+-- Guests never swim. Roblox pathfinding treats water as walkable by default,
+-- so without this a route may wade the river instead of taking the bridge.
+Config.GUEST_NO_GO_MATERIALS = { "Water", "CrackedLava" }
+
+-- How long a walk may take before it is treated as stuck, as a multiple of the
+-- time the route would take at walking speed, plus a fixed allowance.
+-- Stairs, turns and the 4-stud waypoint spacing make real walks slower than
+-- distance / speed, so the multiplier is generous.
+Config.GUEST_WALK_TIMEOUT_FACTOR = 2.5     -- PROPOSED
+Config.GUEST_WALK_TIMEOUT_MIN_SECONDS = 15 -- PROPOSED
 
 function Config.guestPathCosts(): { [string]: number }
 	local costs = {}
 	for _, material in Config.GUEST_OFF_PATH_MATERIALS do
 		costs[material] = Config.GUEST_OFF_PATH_COST
+	end
+	for _, material in Config.GUEST_NO_GO_MATERIALS do
+		costs[material] = math.huge
 	end
 	return costs
 end
